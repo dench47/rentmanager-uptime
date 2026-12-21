@@ -1,0 +1,32 @@
+# RentManager — внешний наблюдатель (devops 1.4 / «полная смерть ma», 2026-12-21).
+# GitHub Actions запускается по расписанию НЕ со стороны Бегета: если сервер недоступен
+# целиком, задание падает, и GitHub присылает владельцу уведомление о неудавшемся запуске.
+# Три попытки с паузой — чтобы одна случайная задержка не подняла тревогу.
+name: Health check
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'   # UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Site answers from outside
+        run: |
+          set -u
+          url="https://xn--80ahbbabbf4clg7ab1n.xn--p1ai/api/v1/health"
+          code=000
+          for attempt in 1 2 3; do
+            code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' "$url" 2>/dev/null || echo 000)
+            echo "attempt $attempt: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "::error::менеджераренды.рф не отвечает (последний ответ: HTTP $code)"
+          exit 1
